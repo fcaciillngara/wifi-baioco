@@ -212,14 +212,10 @@
           cleanup();
           try {
             const rows = resp?.table?.rows || [];
-            const dadosRow = rows.find((r) => {
-              const c0 = String(r?.c?.[0]?.v ?? "").trim().toLowerCase();
-              const c1 = String(r?.c?.[1]?.v ?? "").trim().toLowerCase();
-              return c0 && c1 && !(c0 === "ssid" && c1 === "senha");
-            });
-            if (!dadosRow) return reject(new Error("Sem linha de dados no gviz"));
-            const ssid = String(dadosRow.c[0]?.v ?? "").trim();
-            const senha = String(dadosRow.c[1]?.v ?? "").trim();
+            if (!rows.length) return reject(new Error("Sem linhas no gviz"));
+            const primeira = rows[0]?.c || [];
+            const ssid = String(primeira[0]?.v ?? "").trim();
+            const senha = String(primeira[1]?.v ?? "").trim();
             if (!ssid || !senha) return reject(new Error("SSID ou senha vazios"));
             resolve({ ssid, senha });
           } catch (err) {
@@ -233,7 +229,8 @@
         };
 
         const sheetParam = encodeURIComponent(SHEET_NAME);
-        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${sheetParam}&headers=1`;
+        const tqParam = encodeURIComponent("select A,B limit 1 offset 1");
+        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${sheetParam}&headers=1&tq=${tqParam}`;
         document.body.appendChild(script);
       });
     }
@@ -248,7 +245,7 @@
         renderizarWifi(ssid, senha);
         return;
       } catch (eJsonp) {
-        console.warn("JSONP falhou, a tentar CSV:", eJsonp);
+        console.warn("JSONP falhou, tentando CSV:", eJsonp);
       }
 
       try {
@@ -261,13 +258,9 @@
         }
 
         const linhas = texto.split(/\r?\n/).filter(Boolean);
-        const dadosLinha = linhas.slice(1).find((l) => {
-          const [c0, c1] = parseCsvLinha(l);
-          return c0 && c1 && !(c0.toLowerCase() === "ssid" && c1.toLowerCase() === "senha");
-        });
-        if (!dadosLinha) throw new Error("CSV sem linha de dados");
+        if (linhas.length < 2) throw new Error("CSV sem linha de dados");
 
-        const [ssid, senha] = parseCsvLinha(dadosLinha);
+        const [ssid, senha] = parseCsvLinha(linhas[1]);
         if (!ssid || !senha) throw new Error("SSID ou senha vazios");
 
         renderizarWifi(ssid, senha);
