@@ -212,10 +212,14 @@
           cleanup();
           try {
             const rows = resp?.table?.rows || [];
-            if (!rows.length) return reject(new Error("Sem linhas no gviz"));
-            const primeira = rows[0]?.c || [];
-            const ssid = String(primeira[0]?.v ?? "").trim();
-            const senha = String(primeira[1]?.v ?? "").trim();
+            const dadosRow = rows.find((r) => {
+              const c0 = String(r?.c?.[0]?.v ?? "").trim().toLowerCase();
+              const c1 = String(r?.c?.[1]?.v ?? "").trim().toLowerCase();
+              return c0 && c1 && !(c0 === "ssid" && c1 === "senha");
+            });
+            if (!dadosRow) return reject(new Error("Sem linha de dados no gviz"));
+            const ssid = String(dadosRow.c[0]?.v ?? "").trim();
+            const senha = String(dadosRow.c[1]?.v ?? "").trim();
             if (!ssid || !senha) return reject(new Error("SSID ou senha vazios"));
             resolve({ ssid, senha });
           } catch (err) {
@@ -229,7 +233,7 @@
         };
 
         const sheetParam = encodeURIComponent(SHEET_NAME);
-        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${sheetParam}`;
+        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${sheetParam}&headers=1`;
         document.body.appendChild(script);
       });
     }
@@ -257,9 +261,13 @@
         }
 
         const linhas = texto.split(/\r?\n/).filter(Boolean);
-        if (linhas.length < 2) throw new Error("CSV sem linha de dados");
+        const dadosLinha = linhas.slice(1).find((l) => {
+          const [c0, c1] = parseCsvLinha(l);
+          return c0 && c1 && !(c0.toLowerCase() === "ssid" && c1.toLowerCase() === "senha");
+        });
+        if (!dadosLinha) throw new Error("CSV sem linha de dados");
 
-        const [ssid, senha] = parseCsvLinha(linhas[1]);
+        const [ssid, senha] = parseCsvLinha(dadosLinha);
         if (!ssid || !senha) throw new Error("SSID ou senha vazios");
 
         renderizarWifi(ssid, senha);
