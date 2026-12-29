@@ -131,21 +131,55 @@
   <script>
     const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTrlkQ_U2tC28YGg1jQjC1X9Le-BnZDMnjdryqtZXF6Y8IN4Va3mdk_XBDviXAe9FVZrs6inoYlOd-3/pub?gid=0&single=true&output=csv";
 
+    function parseCsvLinha(linha) {
+      const resultado = [];
+      let atual = "";
+      let entreAspas = false;
+
+      for (let i = 0; i < linha.length; i++) {
+        const ch = linha[i];
+        if (ch === '"') {
+          if (entreAspas && linha[i + 1] === '"') {
+            atual += '"';
+            i++;
+          } else {
+            entreAspas = !entreAspas;
+          }
+        } else if (ch === "," && !entreAspas) {
+          resultado.push(atual.trim());
+          atual = "";
+        } else {
+          atual += ch;
+        }
+      }
+      resultado.push(atual.trim());
+      return resultado;
+    }
+
     async function carregarWifi() {
+      const ssidEl = document.getElementById("ssid");
+      const senhaEl = document.getElementById("senha");
+      const qrEl = document.getElementById("qr");
+
       try {
         const res = await fetch(`${CSV_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+
         const texto = (await res.text()).trim();
-        const [, linhaDados] = texto.split(/\r?\n/);
-        const [ssidRaw, senhaRaw] = (linhaDados || "").split(",");
+        if (/^\s*<!doctype|^\s*<html|^\s*var\s+|function\s*\(/i.test(texto)) {
+          throw new Error("Resposta não é CSV");
+        }
 
-        const ssid = (ssidRaw || "Baioco-Visitantes").replace(/^"|"$/g, "").trim();
-        const senha = (senhaRaw || "").replace(/^"|"$/g, "").trim();
+        const linhas = texto.split(/\r?\n/).filter(Boolean);
+        if (linhas.length < 2) throw new Error("CSV sem dados");
 
-        document.getElementById("ssid").textContent = ssid;
-        document.getElementById("senha").textContent = senha;
+        const [ssid, senha] = parseCsvLinha(linhas[1]);
+        if (!ssid || !senha) throw new Error("SSID ou senha vazios");
+
+        ssidEl.textContent = ssid;
+        senhaEl.textContent = senha;
 
         const payload = `WIFI:T:WPA;S:${ssid};P:${senha};H:false;`;
-        const qrEl = document.getElementById("qr");
         qrEl.innerHTML = "";
         new QRCode(qrEl, {
           text: payload,
@@ -162,8 +196,9 @@
           setTimeout(() => (btn.textContent = "Copiar senha"), 1800);
         };
       } catch (e) {
-        document.getElementById("ssid").textContent = "Indisponível no momento";
-        document.getElementById("senha").textContent = "Peça no balcão";
+        ssidEl.textContent = "Indisponível no momento";
+        senhaEl.textContent = "Peça no balcão";
+        qrEl.innerHTML = "";
       }
     }
     carregarWifi();
