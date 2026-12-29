@@ -130,6 +130,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script>
     const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTrlkQ_U2tC28YGg1jQjC1X9Le-BnZDMnjdryqtZXF6Y8IN4Va3mdk_XBDviXAe9FVZrs6inoYlOd-3/pub?gid=0&single=true&output=csv";
+    const SHEET_PUB_ID = "2PACX-1vTrlkQ_U2tC28YGg1jQjC1X9Le-BnZDMnjdryqtZXF6Y8IN4Va3mdk_XBDviXAe9FVZrs6inoYlOd-3";
 
     function parseCsvLinha(linha) {
       const resultado = [];
@@ -175,11 +176,60 @@
       });
 
       document.getElementById("btnCopiar").onclick = async () => {
-        await navigator.clipboard.writeText(senha);
+        try {
+          await navigator.clipboard.writeText(senha);
+        } catch (_) {
+          const tmp = document.createElement("textarea");
+          tmp.value = senha;
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          tmp.remove();
+        }
         const btn = document.getElementById("btnCopiar");
         btn.textContent = "Senha copiada!";
         setTimeout(() => (btn.textContent = "Copiar senha"), 1800);
       };
+    }
+
+    function carregarViaJsonp() {
+      return new Promise((resolve, reject) => {
+        const cbName = "gvizCb_" + Date.now();
+        const script = document.createElement("script");
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("Timeout JSONP"));
+        }, 7000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[cbName];
+          script.remove();
+        }
+
+        window[cbName] = (resp) => {
+          cleanup();
+          try {
+            const rows = resp?.table?.rows || [];
+            if (!rows.length) return reject(new Error("Sem linhas no gviz"));
+            const primeira = rows[0]?.c || [];
+            const ssid = String(primeira[0]?.v ?? "").trim();
+            const senha = String(primeira[1]?.v ?? "").trim();
+            if (!ssid || !senha) return reject(new Error("SSID ou senha vazios"));
+            resolve({ ssid, senha });
+          } catch (err) {
+            reject(err);
+          }
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error("Falha ao carregar script gviz"));
+        };
+
+        script.src = `https://docs.google.com/spreadsheets/d/e/${SHEET_PUB_ID}/gviz/tq?tqx=responseHandler:${cbName}&gid=0`;
+        document.body.appendChild(script);
+      });
     }
 
     async function carregarWifi() {
@@ -203,13 +253,22 @@
         if (!ssid || !senha) throw new Error("SSID ou senha vazios");
 
         renderizarWifi(ssid, senha);
-      } catch (e) {
-        console.error("Erro ao carregar Wi-Fi:", e);
+        return;
+      } catch (eCsv) {
+        console.warn("CSV falhou, a tentar JSONP:", eCsv);
+      }
+
+      try {
+        const { ssid, senha } = await carregarViaJsonp();
+        renderizarWifi(ssid, senha);
+      } catch (eJsonp) {
+        console.error("Erro ao carregar Wi-Fi:", eJsonp);
         ssidEl.textContent = "Indisponível no momento";
         senhaEl.textContent = "Peça no balcão";
         qrEl.innerHTML = "";
       }
     }
+
     carregarWifi();
   </script>
 </body>
