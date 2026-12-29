@@ -129,8 +129,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script>
+    const SHEET_ID = "1w_vF670TLNSiTSu99T8NMRD0DjNHzUmfK9DEAXcDoRc";
+    const SHEET_NAME = "BAIOCO-WIFI";
     const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTrlkQ_U2tC28YGg1jQjC1X9Le-BnZDMnjdryqtZXF6Y8IN4Va3mdk_XBDviXAe9FVZrs6inoYlOd-3/pub?gid=0&single=true&output=csv";
-    const SHEET_PUB_ID = "2PACX-1vTrlkQ_U2tC28YGg1jQjC1X9Le-BnZDMnjdryqtZXF6Y8IN4Va3mdk_XBDviXAe9FVZrs6inoYlOd-3";
 
     function parseCsvLinha(linha) {
       const resultado = [];
@@ -227,7 +228,8 @@
           reject(new Error("Falha ao carregar script gviz"));
         };
 
-        script.src = `https://docs.google.com/spreadsheets/d/e/${SHEET_PUB_ID}/gviz/tq?tqx=responseHandler:${cbName}&gid=0`;
+        const sheetParam = encodeURIComponent(SHEET_NAME);
+        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${sheetParam}`;
         document.body.appendChild(script);
       });
     }
@@ -238,7 +240,15 @@
       const qrEl = document.getElementById("qr");
 
       try {
-        const res = await fetch(`${CSV_URL}&t=${Date.now()}`, { cache: "no-store" });
+        const { ssid, senha } = await carregarViaJsonp();
+        renderizarWifi(ssid, senha);
+        return;
+      } catch (eJsonp) {
+        console.warn("JSONP falhou, a tentar CSV:", eJsonp);
+      }
+
+      try {
+        const res = await fetch(CSV_URL, { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
 
         const texto = (await res.text()).trim();
@@ -253,16 +263,8 @@
         if (!ssid || !senha) throw new Error("SSID ou senha vazios");
 
         renderizarWifi(ssid, senha);
-        return;
       } catch (eCsv) {
-        console.warn("CSV falhou, a tentar JSONP:", eCsv);
-      }
-
-      try {
-        const { ssid, senha } = await carregarViaJsonp();
-        renderizarWifi(ssid, senha);
-      } catch (eJsonp) {
-        console.error("Erro ao carregar Wi-Fi:", eJsonp);
+        console.error("Erro ao carregar Wi-Fi:", eCsv);
         ssidEl.textContent = "Indisponível no momento";
         senhaEl.textContent = "Peça no balcão";
         qrEl.innerHTML = "";
