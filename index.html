@@ -156,46 +156,55 @@
       return resultado;
     }
 
+    function renderizarWifi(ssid, senha) {
+      const ssidEl = document.getElementById("ssid");
+      const senhaEl = document.getElementById("senha");
+      const qrEl = document.getElementById("qr");
+
+      ssidEl.textContent = ssid;
+      senhaEl.textContent = senha;
+
+      const payload = `WIFI:T:WPA;S:${ssid};P:${senha};H:false;`;
+      qrEl.innerHTML = "";
+      new QRCode(qrEl, {
+        text: payload,
+        width: 176,
+        height: 176,
+        colorDark: "#000000",
+        colorLight: "#ffffff"
+      });
+
+      document.getElementById("btnCopiar").onclick = async () => {
+        await navigator.clipboard.writeText(senha);
+        const btn = document.getElementById("btnCopiar");
+        btn.textContent = "Senha copiada!";
+        setTimeout(() => (btn.textContent = "Copiar senha"), 1800);
+      };
+    }
+
     async function carregarWifi() {
       const ssidEl = document.getElementById("ssid");
       const senhaEl = document.getElementById("senha");
       const qrEl = document.getElementById("qr");
 
       try {
-        const res = await fetch(`${CSV_URL}?t=${Date.now()}`, { cache: "no-store" });
+        const res = await fetch(`${CSV_URL}&t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
 
         const texto = (await res.text()).trim();
-        if (/^\s*<!doctype|^\s*<html|^\s*var\s+|function\s*\(/i.test(texto)) {
+        if (/^\s*<!doctype|^\s*<html/i.test(texto)) {
           throw new Error("Resposta não é CSV");
         }
 
         const linhas = texto.split(/\r?\n/).filter(Boolean);
-        if (linhas.length < 2) throw new Error("CSV sem dados");
+        if (linhas.length < 2) throw new Error("CSV sem linha de dados");
 
         const [ssid, senha] = parseCsvLinha(linhas[1]);
         if (!ssid || !senha) throw new Error("SSID ou senha vazios");
 
-        ssidEl.textContent = ssid;
-        senhaEl.textContent = senha;
-
-        const payload = `WIFI:T:WPA;S:${ssid};P:${senha};H:false;`;
-        qrEl.innerHTML = "";
-        new QRCode(qrEl, {
-          text: payload,
-          width: 176,
-          height: 176,
-          colorDark: "#000000",
-          colorLight: "#ffffff"
-        });
-
-        document.getElementById("btnCopiar").onclick = async () => {
-          await navigator.clipboard.writeText(senha);
-          const btn = document.getElementById("btnCopiar");
-          btn.textContent = "Senha copiada!";
-          setTimeout(() => (btn.textContent = "Copiar senha"), 1800);
-        };
+        renderizarWifi(ssid, senha);
       } catch (e) {
+        console.error("Erro ao carregar Wi-Fi:", e);
         ssidEl.textContent = "Indisponível no momento";
         senhaEl.textContent = "Peça no balcão";
         qrEl.innerHTML = "";
