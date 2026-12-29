@@ -143,7 +143,7 @@ function carregarViaJsonp() {
       resolve({ ssid, senha });
     };
     script.onerror = () => { cleanup(); reject(new Error("Falha no gviz")); };
-    const tq = encodeURIComponent("select A,B limit 1 offset 1");
+    const tq = encodeURIComponent("select A,B limit 1");
     script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${encodeURIComponent(SHEET_NAME)}&headers=1&tq=${tq}`;
     document.body.appendChild(script);
   });
